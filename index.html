@@ -320,7 +320,6 @@
                 <button class="main-btn btn-compact" id="end-turn-btn" onclick="togglePhase()">전투 시작</button>
             </div>
         </div>
-        <!-- 전장 위에서 하단 패널로 이동된 대상 정보창 -->
         <div id="info-panel" class="dashboard-box" style="min-height: 104px;">
             <div style="width:100%; text-align:center; color:var(--text-muted); font-size:13px; margin: auto;">타일을 클릭하여<br>상세 정보를 확인하세요.</div>
         </div>
@@ -721,19 +720,42 @@ function handleTileClick(x, y) {
     }
 }
 
+// 팝업 메뉴가 전장 바깥으로 나가지 않도록 픽셀 기반 동적 좌표 계산으로 교체
 function positionMenu(menuElement, tx, ty) {
-    let leftPercent = (tx * 10) + 5;
-    let topPercent = (ty * 10) + 5;
-    
-    if (tx > 5) leftPercent -= 35; 
-    else leftPercent += 5;
-    
-    if (ty > 5) topPercent -= 35;
-    else topPercent += 5;
-
-    menuElement.style.left = leftPercent + '%';
-    menuElement.style.top = topPercent + '%';
+    menuElement.style.visibility = 'hidden';
     menuElement.style.display = 'flex';
+    
+    const container = document.getElementById('game-container');
+    const containerW = container.clientWidth;
+    const containerH = container.clientHeight;
+    
+    const menuW = menuElement.offsetWidth;
+    const menuH = menuElement.offsetHeight;
+    
+    const tileW = containerW / 10;
+    const tileH = containerH / 10;
+    
+    // 기본 위치: 클릭한 타일의 약간 우하단
+    let leftPos = (tx * tileW) + tileW;
+    let topPos = (ty * tileH) + (tileH / 2);
+    
+    // 우측 화면 경계를 넘어가면 왼쪽으로 뒤집기
+    if (leftPos + menuW > containerW - 10) {
+        leftPos = (tx * tileW) - menuW;
+    }
+    
+    // 하단 화면 경계를 넘어가면 위로 끌어올리기
+    if (topPos + menuH > containerH - 10) {
+        topPos = containerH - menuH - 10;
+    }
+    
+    // 최종 보정 (좌상단 영역 밖으로 밀려나지 않게)
+    if (leftPos < 10) leftPos = 10;
+    if (topPos < 10) topPos = 10;
+    
+    menuElement.style.left = leftPos + 'px';
+    menuElement.style.top = topPos + 'px';
+    menuElement.style.visibility = 'visible';
 }
 
 function showActionMenu(tx, ty) {
@@ -1153,7 +1175,6 @@ function clearHighlights() {
     document.querySelectorAll('.highlight, .attackable').forEach(t => t.classList.remove('highlight', 'attackable'));
 }
 
-// 하단 공간에 삽입되는 정보창 업데이트 로직 수정
 function updateInfoPanel(target) {
     const infoDiv = document.getElementById('info-panel');
     if (!target) { 
