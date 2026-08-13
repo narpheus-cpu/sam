@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>삼국지 5 전투 시뮬레이터 (모바일 최적화)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* 모던 라이트 테마 (패널 및 UI) */
+            --bg-color: #f3f4f6;
+            --panel-bg: #ffffff;
+            --panel-border: #d1d5db;
+            --player-gradient: linear-gradient(135deg, #3b82f6, #2563eb);
+            --enemy-gradient: linear-gradient(135deg, #ef4444, #dc2626);
+            
+            /* 전장 타일 색상 (진녹색 계열 적용) */
+            --map-grid: #182e15;
+            --map-plain: #385e28;
+            --map-forest: #1f3b14;
+            --map-mountain: #31422c;
+            --castle-player: #1e3a8a;
+            --castle-enemy: #7f1d1d;
+            
+            --text-main: #111827;
+            --text-muted: #6b7280;
+            --text-highlight: #000000;
+            --success-color: #16a34a;
+            --fail-color: #dc2626;
+            --confuse-color: #9333ea;
+            --inspire-color: #ca8a04;
+        }
+
+        body { 
+            font-family: 'Noto Sans KR', sans-serif; 
+            background-color: var(--bg-color); 
+            color: var(--text-main); 
+            margin: 0; 
+            padding: 15px; 
+            display: flex; 
+            flex-direction: column;
+            align-items: center;
+            gap: 15px; 
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+        
+        /* Game Board Styles (Mobile Responsive) */
+        #game-container { 
+            position: relative; 
+            width: 100%; 
+            max-width: 550px; 
+            aspect-ratio: 1 / 1; /* 가로세로비 1:1 유지 */
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            background-color: var(--panel-bg);
+            border: 4px solid var(--panel-border);
+            overflow: hidden;
+        }
+
+        #game-board { 
+            width: 100%; 
+            height: 100%; 
+            display: grid; 
+            grid-template-columns: repeat(10, 1fr); 
+            grid-template-rows: repeat(10, 1fr); 
+            gap: 1px; 
+            background-color: var(--map-grid); 
+        }
+
+        #overlay-layer { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; overflow: visible; 
+        }
+        
+        .tile { 
+            width: 100%; height: 100%; 
+            display: flex; align-items: center; justify-content: center; 
+            position: relative; cursor: pointer; user-select: none; 
+            transition: filter 0.2s, background-color 0.2s;
+        }
+        .tile:hover { filter: brightness(1.2); }
+        .tile.plain { background-color: var(--map-plain); }
+        .tile.forest { background-color: var(--map-forest); box-shadow: inset 0 0 12px rgba(0,0,0,0.4); }
+        .tile.mountain { background-color: var(--map-mountain); box-shadow: inset 0 0 15px rgba(0,0,0,0.5); }
+        
+        /* Castle Tiles */
+        .tile.castle-player { background-color: var(--castle-player); box-shadow: inset 0 0 20px rgba(0,0,0,0.6); }
+        .tile.castle-enemy { background-color: var(--castle-enemy); box-shadow: inset 0 0 20px rgba(0,0,0,0.6); }
+        .castle-icon { font-size: clamp(16px, 5vw, 28px); position: absolute; z-index: 1; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); }
+        
+        /* Highlight States */
+        .tile.highlight { border: 2px solid #eab308; box-sizing: border-box; background-color: rgba(234, 179, 8, 0.15); }
+        .tile.attackable { border: 2px solid #ef4444; box-sizing: border-box; background-color: rgba(239, 68, 68, 0.25); }
+        .tile.placement-zone { box-shadow: inset 0 0 20px rgba(59, 130, 246, 0.4); background-color: rgba(59, 130, 246, 0.1); }
+        .tile.placement-highlight { border: 2px dashed #60a5fa; box-sizing: border-box; background-color: rgba(59, 130, 246, 0.2); }
+        
+        /* Unit Styles */
+        .unit { 
+            position: relative;
+            display: flex; align-items: center; justify-content: center; 
+            font-size: clamp(10px, 3.5vw, 14px); font-weight: 900; color: #ffffff; 
+            text-shadow: 0 1px 3px rgba(0,0,0,0.8); z-index: 10; cursor: context-menu; 
+            transition: left 0.5s ease-in-out, top 0.5s ease-in-out, transform 0.2s; 
+            border: 2px solid rgba(255,255,255,0.9);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.4), inset 0 2px 4px rgba(255,255,255,0.3);
+        }
+        .unit:active { transform: scale(0.9); }
+        
+        .unit.form-방원진 { width: 75%; height: 75%; border-radius: 50%; }
+        .unit.form-어린진 { width: 60%; height: 85%; border-radius: 20px; }
+        .unit.form-봉시진 { width: 80%; height: 80%; clip-path: polygon(50% 0%, 0% 100%, 100% 100%); border-radius: 0; border: none; padding-top: 10px; }
+        
+        .unit.player { background: var(--player-gradient); }
+        .unit.enemy { background: var(--enemy-gradient); }
+        .unit.done { filter: grayscale(100%) brightness(0.8); }
+        .unit.confused { border-style: dashed; border-color: #eab308; animation: shake 0.5s infinite; }
+
+        .unit-name-badge {
+            position: absolute;
+            top: -16px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.95);
+            color: var(--text-main);
+            font-size: clamp(8px, 2.5vw, 11px);
+            font-weight: 900;
+            padding: 1px 4px;
+            border-radius: 4px;
+            border: 1px solid #9ca3af;
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 20;
+            text-shadow: none;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        /* Health Bars on Board */
+        .hp-bar-container { position: absolute; bottom: 2px; width: 80%; height: 5px; background: rgba(0,0,0,0.8); border-radius: 3px; z-index: 15; border: 1px solid rgba(0,0,0,0.5); box-sizing: border-box; overflow: hidden; }
+        .hp-bar-fill { height: 100%; background: #22c55e; transition: width 0.3s; }
+        .hp-bar-fill.enemy-hp { background: #ef4444; }
+        
+        .castle-hp-container { position: absolute; bottom: 2px; width: 90%; height: 6px; background: rgba(0,0,0,0.8); border-radius: 4px; z-index: 5; border: 1px solid rgba(0,0,0,0.5); box-sizing: border-box; overflow: hidden; }
+        .castle-hp-fill { height: 100%; background: #eab308; transition: width 0.3s; }
+
+        /* Floating Menus (Responsive) */
+        .popup-menu { 
+            display: none; position: absolute; 
+            background: var(--panel-bg); 
+            border: 1px solid var(--panel-border); 
+            border-radius: 8px; padding: 8px; z-index: 100; 
+            flex-direction: column; gap: 6px; 
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            min-width: 120px;
+        }
+        .popup-menu button { 
+            background: #f9fafb; color: var(--text-main); border: 1px solid var(--panel-border); 
+            padding: 10px; cursor: pointer; font-size: 13px; font-weight: 700; border-radius: 6px; 
+            transition: all 0.2s; text-align: left;
+        }
+        .popup-menu button:active { background: #e5e7eb; transform: scale(0.98); }
+        .popup-menu button.btn-cancel { background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.3); color: var(--fail-color); }
+        .popup-menu .menu-title { color: #d97706; font-size: 11px; margin-bottom: 2px; text-align: center; border-bottom: 1px solid var(--panel-border); padding-bottom: 4px; letter-spacing: 1px; font-weight: bold; }
+
+        /* Battlefield Overlay Info (전장 내부 유닛 정보창) */
+        #overlay-info {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            padding: 12px;
+            z-index: 60;
+            display: none;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+            pointer-events: none; /* 클릭 방해 금지 */
+            left: 10px;
+            right: 10px;
+        }
+
+        .info-stat { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--panel-border); margin-bottom: 4px; padding-bottom: 2px; font-size: 13px; }
+        .info-stat span:last-child { font-weight: 700; }
+
+        /* Modals */
+        #duel-modal { 
+            display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); 
+            background: var(--panel-bg); border: 2px solid #eab308; padding: 20px; z-index: 200; 
+            flex-direction: column; align-items: center; border-radius: 12px; 
+            box-shadow: 0 0 40px rgba(234, 179, 8, 0.3); width: 280px; text-align: center;
+        }
+        
+        /* Floating Damage and Text Animations */
+        .floating-damage, .floating-text { 
+            position: absolute; font-weight: 900; 
+            text-shadow: 0px 1px 3px rgba(255,255,255,0.8), 0px 0px 6px rgba(255,255,255,0.6); 
+            pointer-events: none; white-space: nowrap; z-index: 110;
+        }
+        .floating-damage {
+            color: #dc2626; font-size: 20px;
+            animation: floatUpFadeOut 2.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+        }
+        .floating-text {
+            font-size: 15px;
+            animation: floatText 2s ease-out forwards;
+        }
+
+        @keyframes floatUpFadeOut {
+            0% { opacity: 1; transform: translate(-50%, 0) scale(0.5); }
+            10% { transform: translate(-50%, -10px) scale(1.3); }
+            70% { opacity: 1; transform: translate(-50%, -25px) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -40px) scale(0.8); }
+        }
+        @keyframes floatText {
+            0% { opacity: 0; transform: translate(-50%, 5px) scale(0.8); }
+            10% { opacity: 1; transform: translate(-50%, 0) scale(1.1); }
+            20% { transform: translate(-50%, -3px) scale(1); }
+            80% { opacity: 1; transform: translate(-50%, -15px) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -25px) scale(0.9); }
+        }
+
+        /* UI Bottom Panel */
+        #ui-panel { 
+            width: 100%; 
+            max-width: 550px; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 10px; 
+        }
+        
+        .panel-box { 
+            background: var(--panel-bg); 
+            padding: 12px 15px; 
+            border: 1px solid var(--panel-border); 
+            border-radius: 12px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+        
+        /* Buttons */
+        .main-btn { 
+            background: var(--player-gradient); color: #ffffff; border: none; 
+            padding: 12px 20px; cursor: pointer; font-size: 15px; border-radius: 6px; 
+            font-weight: 900; transition: transform 0.2s, box-shadow 0.2s, filter 0.2s; box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+            letter-spacing: 1px;
+        }
+        .main-btn:active:not(:disabled) { transform: translateY(1px); }
+        
+        .main-btn:disabled { 
+            background: #9ca3af;
+            box-shadow: none; 
+            cursor: not-allowed; 
+            color: #f3f4f6;
+        }
+        
+        .btn-duel { background: linear-gradient(135deg, #be185d, #9d174d) !important; box-shadow: 0 4px 10px rgba(190, 24, 93, 0.3) !important; color: #ffffff !important; }
+
+        #scoreboard { background: #f9fafb; padding: 10px; border-radius: 6px; border: 1px solid var(--panel-border); }
+        .score-row { display: flex; justify-content: space-around; align-items: center; width: 100%; font-size: 13px; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="game-board"></div>
+        <div id="overlay-layer"></div>
+        
+        <!-- 모바일 전장용 내부 오버레이 정보창 -->
+        <div id="overlay-info"></div>
+        
+        <div id="action-menu" class="popup-menu">
+            <div class="menu-title">행동 선택</div>
+            <button id="btn-action-attack" onclick="selectAttackTarget()">⚔️ 공격/계략</button>
+            <button onclick="waitAction()">🛡️ 대기</button>
+            <button class="btn-cancel" onclick="undoMove()" style="margin-top:2px;">↩️ 이동 취소</button>
+        </div>
+
+        <div id="attack-menu" class="popup-menu">
+            <div class="menu-title">공격 옵션</div>
+            <button id="btn-joint-attack" onclick="confirmAttack('joint')" style="color: #d97706;">🔥 일제 공격</button>
+            <button id="btn-nansa-attack" onclick="confirmAttack('nansa')" style="color: #dc2626;">🏹 난사 (광역)</button>
+            <button id="btn-normal-attack" onclick="confirmAttack('normal')">⚔️ 통상 공격</button>
+            <button id="btn-bow-attack" onclick="confirmAttack('bow')">🏹 궁시 공격</button>
+            <button id="btn-charge-attack" onclick="confirmAttack('charge')">🐎 돌격 공격</button>
+            <button id="btn-duel-attack" onclick="requestDuel()" style="color: #db2777;">🤺 일기토 신청</button>
+            <div class="menu-title" style="margin-top:2px;">계략</div>
+            <button id="btn-heobo-attack" onclick="executeHeobo()" style="color: #9333ea;">🌀 허보 (혼란)</button>
+            <button class="btn-cancel" onclick="cancelMenu()" style="margin-top:2px;">닫기</button>
+        </div>
+
+        <div id="command-menu" class="popup-menu">
+            <div class="menu-title">진형 변경</div>
+            <button onclick="changeFormation('방원진')">🛡️ 방원진 (방어+)</button>
+            <button onclick="changeFormation('어린진')">⚔️ 어린진 (공격+)</button>
+            <button onclick="changeFormation('봉시진')">🐎 봉시진 (기동+)</button>
+            <div class="menu-title" id="strat-title" style="margin-top:2px;">계략</div>
+            <button id="btn-gomu" onclick="startInspireTargeting()" style="color: #16a34a;">🥁 고무 (사기+)</button>
+            <button id="btn-calm" onclick="startCalmTargeting()" style="color: #2563eb;">✨ 진정 (회복)</button>
+            <button class="btn-cancel" onclick="cancelMenu()" style="margin-top:2px;">닫기</button>
+        </div>
+
+        <div id="duel-modal">
+            <h3 style="color:#d97706; margin-top:0; margin-bottom: 10px; font-size:20px; border:none;">⚔️ 일기토 승부 ⚔️</h3>
+            <p id="duel-desc" style="font-size:13px; color:var(--text-muted); margin-bottom:15px;">적장이 승부에 응했습니다.<br>공격 방식을 선택하십시오.</p>
+            <div style="display:flex; gap:8px; width:100%; justify-content:center;">
+                <button class="main-btn btn-duel" style="flex:1; padding: 10px;" onclick="resolveDuel('상단')">상단<br><span style="font-size:10px; font-weight:normal;">(흉부 제압)</span></button>
+                <button class="main-btn btn-duel" style="flex:1; padding: 10px;" onclick="resolveDuel('흉부')">흉부<br><span style="font-size:10px; font-weight:normal;">(하단 제압)</span></button>
+                <button class="main-btn btn-duel" style="flex:1; padding: 10px;" onclick="resolveDuel('하단')">하단<br><span style="font-size:10px; font-weight:normal;">(상단 제압)</span></button>
+            </div>
+        </div>
+    </div>
+
+    <div id="ui-panel">
+        <div class="panel-box">
+            <div id="scoreboard"></div>
+        </div>
+        <div class="panel-box" style="display: flex; justify-content: space-between; align-items: center;">
+            <span id="turn-indicator" style="font-size: 16px; font-weight: 900; color: #2563eb; flex:1;">부대 배치 단계</span>
+            <button class="main-btn" id="end-turn-btn" style="flex:1;" onclick="togglePhase()">전투 시작</button>
+        </div>
+    </div>
+
+<script>
+const MAP_SIZE = 10;
+const mapData = [
+    [0,0,1,1,0,0,2,2,0,0],
+    [0,0,0,1,0,0,2,0,0,0],
+    [0,1,0,0,0,0,0,0,1,0],
+    [0,1,1,0,2,2,0,1,1,0],
+    [0,0,0,0,2,2,0,0,0,0],
+    [0,0,0,0,2,2,0,0,0,0],
+    [0,1,1,0,0,0,0,1,1,0],
+    [0,0,0,0,2,2,0,0,0,0],
+    [0,0,0,1,1,0,0,0,0,0],
+    [0,0,0,0,0,0,2,2,0,0]
+];
+
+const castles = {
+    player: { type: 'castle', faction: 'player', name: '아군 본성', x: 1, y: 4, hp: 5000, maxHp: 5000, power: 50, intel: 50, form: '방원진' },
+    enemy:  { type: 'castle', faction: 'enemy', name: '적군 본성', x: 8, y: 5, hp: 5000, maxHp: 5000, power: 50, intel: 50, form: '방원진' }
+};
+
+const formations = {
+    '어린진': { atk: 1.4, def: 0.8, move: 3, desc: "공격력 특화" },
+    '방원진': { atk: 0.9, def: 1.4, move: 2, desc: "방어력 특화" },
+    '봉시진': { atk: 1.2, def: 0.9, move: 4, desc: "기동력 특화" }
+};
+
+let units = [
+    { id: 1, name: '조운', faction: 'player', x: 1, y: 3, hp: 20000, wounded: 0, power: 96, intel: 75, form: '방원진', done: false, confused: 0, inspired: 0, hasMoved: false, origX: 1, origY: 3 },
+    { id: 2, name: '장비', faction: 'player', x: 1, y: 6, hp: 20000, wounded: 0, power: 98, intel: 30, form: '어린진', done: false, confused: 0, inspired: 0, hasMoved: false, origX: 1, origY: 6 },
+    { id: 5, name: '제갈량', faction: 'player', x: 1, y: 2, hp: 20000, wounded: 0, power: 40, intel: 100, form: '방원진', done: false, confused: 0, inspired: 0, hasMoved: false, origX: 1, origY: 2 },
+    { id: 7, name: '관우', faction: 'player', x: 1, y: 8, hp: 20000, wounded: 0, power: 98, intel: 60, form: '봉시진', done: false, confused: 0, inspired: 0, hasMoved: false, origX: 1, origY: 8 },
+    { id: 3, name: '하후돈', faction: 'enemy', x: 8, y: 6, hp: 20000, wounded: 0, power: 92, intel: 60, form: '어린진', done: false, confused: 0, inspired: 0, hasMoved: false },
+    { id: 4, name: '장합', faction: 'enemy', x: 8, y: 3, hp: 20000, wounded: 0, power: 89, intel: 70, form: '봉시진', done: false, confused: 0, inspired: 0, hasMoved: false },
+    { id: 6, name: '사마의', faction: 'enemy', x: 8, y: 7, hp: 20000, wounded: 0, power: 60, intel: 98, form: '방원진', done: false, confused: 0, inspired: 0, hasMoved: false },
+    { id: 8, name: '장료', faction: 'enemy', x: 8, y: 1, hp: 20000, wounded: 0, power: 90, intel: 75, form: '어린진', done: false, confused: 0, inspired: 0, hasMoved: false }
+];
+
+const savedSetup = localStorage.getItem('samgukji5_player_setup');
+if (savedSetup) {
+    try {
+        const parsedSetup = JSON.parse(savedSetup);
+        parsedSetup.forEach(savedUnit => {
+            let targetUnit = units.find(u => u.id === savedUnit.id && u.faction === 'player');
+            if (targetUnit) {
+                targetUnit.x = savedUnit.x;
+                targetUnit.y = savedUnit.y;
+                targetUnit.origX = savedUnit.origX;
+                targetUnit.origY = savedUnit.origY;
+                targetUnit.form = savedUnit.form;
+            }
+        });
+    } catch (e) {
+        console.error("배치 정보 로드 에러", e);
+    }
+}
+
+let gameState = 'placement'; 
+let currentTurn = 'player';
+let selectedUnit = null;
+let pendingAttacker = null;
+let pendingDefender = null;
+let pendingFormUnit = null;
+let isTargeting = false; 
+let isGameOver = false; 
+let isAnimatingAI = false;
+let isTargetingInspire = false;
+let isTargetingCalm = false;
+let pendingCaster = null;
+
+document.addEventListener('contextmenu', event => event.preventDefault());
+
+function updateScoreboard() {
+    let pTotal = 0, pWounded = 0, eTotal = 0, eWounded = 0;
+    units.forEach(u => {
+        if (u.faction === 'player' && u.hp > 0) { pTotal += u.hp; pWounded += u.wounded; }
+        if (u.faction === 'enemy' && u.hp > 0) { eTotal += u.hp; eWounded += u.wounded; }
+    });
+    
+    const scoreboard = document.getElementById('scoreboard');
+    if(scoreboard) {
+        scoreboard.innerHTML = `
+            <div class="score-row">
+                <span style="color:#2563eb; font-weight:900;">🟦 아군 병력: ${pTotal} <span style="font-size:10px; color:var(--text-muted); font-weight:normal;">(부상:${pWounded})</span></span>
+                <span style="color:#dc2626; font-weight:900;">🟥 적군 병력: ${eTotal} <span style="font-size:10px; color:var(--text-muted); font-weight:normal;">(부상:${eWounded})</span></span>
+            </div>
+        `;
+    }
+}
+
+function renderMap() {
+    const board = document.getElementById('game-board');
+    board.innerHTML = '';
+    
+    for (let y = 0; y < MAP_SIZE; y++) {
+        for (let x = 0; x < MAP_SIZE; x++) {
+            const tile = document.createElement('div');
+            tile.className = 'tile';
+            
+            if (mapData[y][x] === 0) tile.classList.add('plain');
+            else if (mapData[y][x] === 1) tile.classList.add('forest');
+            else if (mapData[y][x] === 2) tile.classList.add('mountain');
+
+            if (castles.player.x === x && castles.player.y === y) {
+                tile.classList.add('castle-player');
+                if (castles.player.hp > 0) {
+                    tile.innerHTML = `
+                        <span class="castle-icon">🏯</span>
+                        <div class="castle-hp-container"><div class="castle-hp-fill" style="width:${(castles.player.hp/castles.player.maxHp)*100}%"></div></div>
+                    `;
+                } else {
+                    tile.innerHTML = `<span class="castle-icon" style="filter:grayscale(1) opacity(0.5);">🔥</span>`;
+                }
+            } else if (castles.enemy.x === x && castles.enemy.y === y) {
+                tile.classList.add('castle-enemy');
+                if (castles.enemy.hp > 0) {
+                    tile.innerHTML = `
+                        <span class="castle-icon">🏯</span>
+                        <div class="castle-hp-container"><div class="castle-hp-fill" style="width:${(castles.enemy.hp/castles.enemy.maxHp)*100}%"></div></div>
+                    `;
+                } else {
+                    tile.innerHTML = `<span class="castle-icon" style="filter:grayscale(1) opacity(0.5);">🔥</span>`;
+                }
+            }
+
+            if (gameState === 'placement' && x <= 3) {
+                tile.classList.add('placement-zone');
+                if (selectedUnit) tile.classList.add('placement-highlight');
+            }
+
+            tile.dataset.x = x;
+            tile.dataset.y = y;
+            tile.onclick = () => handleTileClick(x, y);
+            tile.oncontextmenu = (e) => handleRightClick(e, x, y);
+
+            const unit = getUnitAt(x, y);
+            if (unit) {
+                const unitEl = document.createElement('div');
+                let extraClass = unit.confused > 0 ? 'confused' : '';
+                unitEl.className = `unit form-${unit.form} ${unit.faction} ${unit.done ? 'done' : ''} ${extraClass}`;
+                
+                let hpPercent = (unit.hp / 20000) * 100;
+                let hpClass = unit.faction === 'enemy' ? 'enemy-hp' : '';
+
+                if(unit.form === '봉시진') {
+                    unitEl.innerHTML = `
+                        <div class="unit-name-badge">${unit.name}</div>
+                        <span style="margin-top:10%;">${unit.name[0]}</span>
+                        <div class="hp-bar-container" style="bottom:-4px; width:70%;"><div class="hp-bar-fill ${hpClass}" style="width:${hpPercent}%"></div></div>
+                    `;
+                } else {
+                    unitEl.innerHTML = `
+                        <div class="unit-name-badge">${unit.name}</div>
+                        <span>${unit.name[0]}</span>
+                        <div class="hp-bar-container"><div class="hp-bar-fill ${hpClass}" style="width:${hpPercent}%"></div></div>
+                    `;
+                }
+                
+                tile.appendChild(unitEl);
+            }
+            board.appendChild(tile);
+        }
+    }
+    updateScoreboard();
+}
+
+function getUnitAt(x, y) { return units.find(u => u.x === x && u.y === y && u.hp > 0); }
+function getCastleAt(x, y) {
+    if (castles.player.x === x && castles.player.y === y && castles.player.hp > 0) return castles.player;
+    if (castles.enemy.x === x && castles.enemy.y === y && castles.enemy.hp > 0) return castles.enemy;
+    return null;
+}
+function getTargetAt(x, y) {
+    let u = getUnitAt(x, y);
+    if (u) return u;
+    return getCastleAt(x, y);
+}
+
+function getDistance(x1, y1, x2, y2) { return Math.abs(x1 - x2) + Math.abs(y1 - y2); }
+function getBowDistance(x1, y1, x2, y2) { return Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2)); }
+
+function getReachableTiles(unit) {
+    let moveRange = formations[unit.form].move;
+    let queue = [{ x: unit.x, y: unit.y, cost: 0, path: [] }];
+    let bestTiles = {};
+    bestTiles[`${unit.x},${unit.y}`] = { x: unit.x, y: unit.y, cost: 0, path: [] };
+
+    while (queue.length > 0) {
+        let curr = queue.shift();
+        let dirs = [[0,1], [0,-1], [1,0], [-1,0]];
+        
+        for (let d of dirs) {
+            let nx = curr.x + d[0];
+            let ny = curr.y + d[1];
+            
+            if (nx < 0 || nx >= MAP_SIZE || ny < 0 || ny >= MAP_SIZE) continue;
+            if (getUnitAt(nx, ny)) continue; 
+            
+            let c = getCastleAt(nx, ny);
+            if (c && c.faction !== unit.faction && c.hp > 0) continue; 
+            
+            let isZOC = false;
+            for (let ed of dirs) {
+                let ex = nx + ed[0];
+                let ey = ny + ed[1];
+                let eTarget = getTargetAt(ex, ey);
+                if (eTarget && eTarget.faction !== unit.faction && eTarget.hp > 0) {
+                    isZOC = true;
+                    break;
+                }
+            }
+            
+            if (curr.cost + 1 > moveRange) continue;
+            let nextCost = isZOC ? moveRange : curr.cost + 1;
+            
+            let key = `${nx},${ny}`;
+            if (!bestTiles[key] || nextCost < bestTiles[key].cost) {
+                let newNode = { x: nx, y: ny, cost: nextCost, path: [...curr.path, {x: nx, y: ny}] };
+                bestTiles[key] = newNode;
+                queue.push(newNode);
+            }
+        }
+    }
+    return Object.values(bestTiles);
+}
+
+function togglePhase() {
+    if (gameState === 'placement') {
+        const playerSetup = units.filter(u => u.faction === 'player').map(u => ({
+            id: u.id, x: u.x, y: u.y, origX: u.origX, origY: u.origY, form: u.form
+        }));
+        localStorage.setItem('samgukji5_player_setup', JSON.stringify(playerSetup));
+
+        gameState = 'playing';
+        document.getElementById('end-turn-btn').innerText = '턴 종료';
+        document.getElementById('end-turn-btn').onclick = endTurn;
+        document.getElementById('end-turn-btn').disabled = false;
+        document.getElementById('turn-indicator').innerText = '▶ 플레이어 턴';
+        document.getElementById('turn-indicator').style.color = '#2563eb';
+        selectedUnit = null;
+        renderMap();
+    }
+}
+
+function gameOver(winner) {
+    if(isGameOver) return;
+    isGameOver = true;
+    gameState = 'gameover';
+    cancelMenu();
+    document.getElementById('end-turn-btn').disabled = true;
+    document.getElementById('turn-indicator').innerText = '전투 종료';
+    document.getElementById('turn-indicator').style.color = 'var(--text-main)';
+}
+
+function handleRightClick(e, x, y) {
+    if (isGameOver || isAnimatingAI) return;
+    if (gameState === 'playing' && currentTurn !== 'player') return;
+    
+    const clickedUnit = getUnitAt(x, y);
+
+    if (clickedUnit && clickedUnit.faction === 'player' && !clickedUnit.done && !clickedUnit.hasMoved) {
+        if (clickedUnit.confused > 0) return;
+        showCommandMenu(clickedUnit, x, y);
+    }
+}
+
+function handleTileClick(x, y) {
+    if (isGameOver || isAnimatingAI) return;
+    
+    const clickedUnit = getUnitAt(x, y);
+    const clickedTarget = getTargetAt(x, y);
+    
+    updateInfoPanel(clickedTarget);
+
+    if (gameState === 'placement') {
+        if (clickedUnit && clickedUnit.faction === 'player') {
+            if (selectedUnit && selectedUnit !== clickedUnit) {
+                let tx = selectedUnit.x, ty = selectedUnit.y;
+                selectedUnit.x = clickedUnit.x; selectedUnit.y = clickedUnit.y;
+                clickedUnit.x = tx; clickedUnit.y = ty;
+                selectedUnit.origX = selectedUnit.x; selectedUnit.origY = selectedUnit.y;
+                clickedUnit.origX = clickedUnit.x; clickedUnit.origY = clickedUnit.y;
+                selectedUnit = null;
+            } else {
+                selectedUnit = clickedUnit;
+            }
+        } else if (!clickedUnit && selectedUnit && x <= 3) {
+            selectedUnit.x = x; selectedUnit.y = y;
+            selectedUnit.origX = x; selectedUnit.origY = y;
+            selectedUnit = null;
+        } else {
+            selectedUnit = null;
+        }
+        renderMap();
+        return;
+    }
+
+    if (currentTurn !== 'player') return;
+
+    if (document.getElementById('action-menu').style.display === 'flex' ||
+        document.getElementById('command-menu').style.display === 'flex' ||
+        document.getElementById('attack-menu').style.display === 'flex' ||
+        document.getElementById('duel-modal').style.display === 'flex') {
+        cancelMenu();
+        return;
+    }
+
+    if (isTargetingInspire) {
+        if (clickedUnit && clickedUnit.faction === 'player') executeGomu(pendingCaster, clickedUnit);
+        else { isTargetingInspire = false; pendingCaster = null; renderMap(); }
+        return;
+    }
+    
+    if (isTargetingCalm) {
+        if (clickedUnit && clickedUnit.faction === 'player' && clickedUnit.confused > 0) executeCalm(pendingCaster, clickedUnit);
+        else { isTargetingCalm = false; pendingCaster = null; renderMap(); }
+        return;
+    }
+
+    if (isTargeting) {
+        if (clickedTarget && clickedTarget.faction === 'enemy') {
+            const dist = getDistance(selectedUnit.x, selectedUnit.y, x, y);
+            const bowDist = getBowDistance(selectedUnit.x, selectedUnit.y, x, y);
+            showAttackMenu(selectedUnit, clickedTarget, x, y, dist, bowDist);
+        } else {
+            isTargeting = false;
+            showActionMenu(selectedUnit.x, selectedUnit.y);
+        }
+        return;
+    }
+
+    if (clickedUnit && clickedUnit.faction === 'player' && !clickedUnit.done) {
+        if (clickedUnit.confused > 0) return;
+        selectedUnit = clickedUnit;
+        selectedUnit.hasMoved = false; 
+        isTargeting = false;
+        highlightMovableAndAttackableTiles(selectedUnit);
+        return;
+    }
+
+    if (selectedUnit && !selectedUnit.hasMoved) {
+        if (clickedTarget && clickedTarget.faction === 'enemy') {
+            const dist = getDistance(selectedUnit.x, selectedUnit.y, x, y);
+            const bowDist = getBowDistance(selectedUnit.x, selectedUnit.y, x, y);
+            showAttackMenu(selectedUnit, clickedTarget, x, y, dist, bowDist);
+            return;
+        }
+
+        let reachable = getReachableTiles(selectedUnit);
+        let dest = reachable.find(r => r.x === x && r.y === y);
+
+        if (!clickedUnit && dest && (selectedUnit.x !== x || selectedUnit.y !== y)) {
+            selectedUnit.origX = selectedUnit.x;
+            selectedUnit.origY = selectedUnit.y;
+            selectedUnit.x = x;
+            selectedUnit.y = y;
+            selectedUnit.hasMoved = true;
+            
+            renderMap();
+            showActionMenu(x, y);
+        }
+    }
+}
+
+// 모바일 비율 (퍼센트) 포지셔닝 기능
+function positionMenu(menuElement, tx, ty) {
+    let leftPercent = (tx * 10) + 5;
+    let topPercent = (ty * 10) + 5;
+    
+    // 모바일 해상도 화면 이탈 방지
+    if (tx > 5) leftPercent -= 35; 
+    else leftPercent += 5;
+    
+    if (ty > 5) topPercent -= 35;
+    else topPercent += 5;
+
+    menuElement.style.left = leftPercent + '%';
+    menuElement.style.top = topPercent + '%';
+    menuElement.style.display = 'flex';
+}
+
+function showActionMenu(tx, ty) {
+    clearHighlights();
+    highlightAttackableOnly();
+
+    const menu = document.getElementById('action-menu');
+    const btnAttack = document.getElementById('btn-action-attack');
+    
+    const enemies = units.filter(u => u.faction === 'enemy' && u.hp > 0);
+    let canAttack = enemies.length > 0 || (castles.enemy.hp > 0);
+    btnAttack.style.display = canAttack ? 'block' : 'none';
+
+    positionMenu(menu, tx, ty);
+}
+
+function selectAttackTarget() {
+    document.getElementById('action-menu').style.display = 'none';
+    isTargeting = true;
+}
+
+function waitAction() {
+    document.getElementById('action-menu').style.display = 'none';
+    selectedUnit.done = true;
+    selectedUnit.hasMoved = false;
+    closeActionAndRender();
+}
+
+function undoMove() {
+    document.getElementById('action-menu').style.display = 'none';
+    selectedUnit.x = selectedUnit.origX;
+    selectedUnit.y = selectedUnit.origY;
+    selectedUnit.hasMoved = false;
+    isTargeting = false;
+    renderMap();
+    highlightMovableAndAttackableTiles(selectedUnit);
+}
+
+function showCommandMenu(unit, tx, ty) {
+    pendingFormUnit = unit;
+    const menu = document.getElementById('command-menu');
+    
+    if (gameState === 'placement') {
+        document.getElementById('strat-title').style.display = 'none';
+        document.getElementById('btn-gomu').style.display = 'none';
+        document.getElementById('btn-calm').style.display = 'none';
+    } else {
+        document.getElementById('strat-title').style.display = 'block';
+        document.getElementById('btn-gomu').style.display = 'block';
+        let confusedAllies = units.filter(u => u.faction === unit.faction && u.hp > 0 && u.confused > 0);
+        document.getElementById('btn-calm').style.display = (confusedAllies.length > 0) ? 'block' : 'none';
+    }
+    
+    positionMenu(menu, tx, ty);
+}
+
+function changeFormation(newForm) {
+    if (pendingFormUnit) {
+        pendingFormUnit.form = newForm;
+        if (gameState !== 'placement') pendingFormUnit.done = true;
+        updateInfoPanel(pendingFormUnit);
+    }
+    closeActionAndRender();
+}
+
+function startInspireTargeting() {
+    document.getElementById('command-menu').style.display = 'none';
+    isTargetingInspire = true; pendingCaster = pendingFormUnit;
+}
+
+function startCalmTargeting() {
+    document.getElementById('command-menu').style.display = 'none';
+    isTargetingCalm = true; pendingCaster = pendingFormUnit;
+}
+
+function showFloatingText(tx, ty, text, color) {
+    const overlay = document.getElementById('overlay-layer');
+    const floatEl = document.createElement('div');
+    floatEl.className = 'floating-text';
+    floatEl.style.color = color;
+    floatEl.innerText = text;
+    floatEl.style.left = (tx * 10 + 5) + '%';
+    floatEl.style.top = (ty * 10 + 5) + '%';
+    floatEl.style.transform = 'translateX(-50%)';
+    overlay.appendChild(floatEl);
+    setTimeout(() => { if(overlay.contains(floatEl)) overlay.removeChild(floatEl); }, 2000);
+}
+
+function executeGomu(caster, target) {
+    isTargetingInspire = false;
+    const prob = (caster.intel / 100) * 0.8; 
+    const success = Math.random() < prob; 
+
+    if (success) {
+        target.inspired = 5; 
+        showFloatingText(target.x, target.y, "고무 성공!", "var(--success-color)");
+    } else {
+        showFloatingText(target.x, target.y, "고무 실패", "var(--fail-color)");
+    }
+    caster.done = true; pendingCaster = null; updateInfoPanel(target); closeActionAndRender();
+}
+
+function executeCalm(caster, target) {
+    isTargetingCalm = false;
+    const prob = (caster.intel / 100); 
+    const success = Math.random() < prob; 
+
+    if (success) {
+        target.confused = 0; 
+        target.done = false; target.hasMoved = false;
+        showFloatingText(target.x, target.y, "진정 성공!", "#2563eb");
+    } else {
+        showFloatingText(target.x, target.y, "진정 실패", "var(--fail-color)");
+    }
+    caster.done = true; pendingCaster = null; updateInfoPanel(target); closeActionAndRender();
+}
+
+function showAttackMenu(attacker, defender, tx, ty, dist, bowDist) {
+    pendingAttacker = attacker;
+    pendingDefender = defender;
+    
+    const menu = document.getElementById('attack-menu');
+    let isCastle = defender.type === 'castle';
+    
+    let adjacentAllies = units.filter(u => u.faction === attacker.faction && u.hp > 0 && !u.done && getDistance(u.x, u.y, defender.x, defender.y) === 1);
+    document.getElementById('btn-joint-attack').style.display = (dist === 1 && adjacentAllies.length >= 3) ? 'block' : 'none';
+
+    let adjacentEnemiesToAttacker = units.filter(u => u.faction !== attacker.faction && u.hp > 0 && getDistance(attacker.x, attacker.y, u.x, u.y) === 1);
+    let enemyCastleObj = attacker.faction === 'player' ? castles.enemy : castles.player;
+    let castleEnemyAdj = (enemyCastleObj.hp > 0 && getDistance(attacker.x, attacker.y, enemyCastleObj.x, enemyCastleObj.y) === 1) ? 1 : 0;
+    
+    document.getElementById('btn-nansa-attack').style.display = ((adjacentEnemiesToAttacker.length + castleEnemyAdj) >= 3) ? 'block' : 'none';
+
+    document.getElementById('btn-normal-attack').style.display = (dist === 1) ? 'block' : 'none';
+    document.getElementById('btn-charge-attack').style.display = (dist === 1 && !isCastle) ? 'block' : 'none'; 
+    document.getElementById('btn-duel-attack').style.display = (dist === 1 && !isCastle) ? 'block' : 'none'; 
+    document.getElementById('btn-bow-attack').style.display = (bowDist <= 2) ? 'block' : 'none';
+    document.getElementById('btn-heobo-attack').style.display = (!isCastle) ? 'block' : 'none'; 
+    
+    positionMenu(menu, tx, ty);
+}
+
+function executeHeobo() {
+    const attacker = pendingAttacker;
+    const defender = pendingDefender;
+    let prob = (attacker.intel - (defender.intel * 0.5)) / 100;
+    prob = Math.max(0.1, Math.min(0.9, prob)); 
+    const success = Math.random() < prob; 
+
+    if (success) {
+        defender.confused = 3; 
+        showFloatingText(defender.x, defender.y, "혼란 성공!", "var(--confuse-color)");
+    } else {
+        showFloatingText(defender.x, defender.y, "혼란 실패", "var(--fail-color)");
+    }
+    attacker.done = true; updateInfoPanel(defender); closeActionAndRender();
+}
+
+function requestDuel() {
+    document.getElementById('attack-menu').style.display = 'none';
+    const attacker = pendingAttacker; const defender = pendingDefender;
+    const diff = Math.abs(attacker.power - defender.power);
+    const prob = Math.max(10, Math.min(95, 100 - (diff * 3))); 
+    
+    if (Math.random() * 100 <= prob) {
+        document.getElementById('duel-modal').style.display = 'flex';
+    } else {
+        showFloatingText(defender.x, defender.y, "거절", "var(--text-muted)");
+        attacker.done = true; closeActionAndRender();
+    }
+}
+
+function resolveDuel(pChoice) {
+    document.getElementById('duel-modal').style.display = 'none';
+    const choices = ['상단', '흉부', '하단'];
+    const aChoice = choices[Math.floor(Math.random() * 3)];
+    let result = ''; 
+    if (pChoice === aChoice) result = 'draw';
+    else if ((pChoice === '상단' && aChoice === '흉부') || (pChoice === '흉부' && aChoice === '하단') || (pChoice === '하단' && aChoice === '상단')) result = 'win';
+    else result = 'lose';
+    
+    const attacker = pendingAttacker; const defender = pendingDefender;
+    
+    if (result === 'win') {
+        defender.power = Math.max(1, defender.power - 20);
+        showFloatingText(defender.x, defender.y, "무력 -20", "var(--fail-color)");
+    } else if (result === 'lose') {
+        attacker.power = Math.max(1, attacker.power - 20);
+        showFloatingText(attacker.x, attacker.y, "무력 -20", "var(--fail-color)");
+    } else {
+        showFloatingText(defender.x, defender.y, "무승부", "var(--text-muted)");
+    }
+    attacker.done = true; updateInfoPanel(attacker); closeActionAndRender();
+}
+
+function cancelMenu() {
+    const atkMenu = document.getElementById('attack-menu');
+    if (atkMenu.style.display === 'flex' && selectedUnit && selectedUnit.hasMoved) {
+        atkMenu.style.display = 'none'; showActionMenu(selectedUnit.x, selectedUnit.y); return;
+    }
+    document.getElementById('action-menu').style.display = 'none';
+    document.getElementById('command-menu').style.display = 'none';
+    document.getElementById('attack-menu').style.display = 'none';
+    document.getElementById('duel-modal').style.display = 'none';
+    pendingAttacker = null; pendingDefender = null; pendingFormUnit = null;
+    isTargeting = false; isTargetingInspire = false; isTargetingCalm = false; pendingCaster = null;
+}
+
+function closeActionAndRender() {
+    cancelMenu();
+    if (selectedUnit) selectedUnit.hasMoved = false;
+    selectedUnit = null;
+    clearHighlights(); renderMap();
+}
+
+function checkGameOver() {
+    if(castles.enemy.hp <= 0) { gameOver('player'); return true; }
+    if(castles.player.hp <= 0) { gameOver('enemy'); return true; }
+    
+    const remainEnemies = units.filter(u => u.faction === 'enemy' && u.hp > 0);
+    if (remainEnemies.length === 0) { gameOver('player'); return true; }
+    const remainPlayers = units.filter(u => u.faction === 'player' && u.hp > 0);
+    if (remainPlayers.length === 0) { gameOver('enemy'); return true; }
+    return false;
+}
+
+function confirmAttack(type) {
+    document.getElementById('attack-menu').style.display = 'none';
+    executeAttack(pendingAttacker, pendingDefender, type);
+    closeActionAndRender();
+}
+
+function executeAttack(attacker, defender, type) {
+    const rng = () => 0.8 + (Math.random() * 0.4);
+    const isCastle = defender.type === 'castle';
+
+    if (type === 'joint') {
+        let participants = units.filter(u => u.faction === attacker.faction && u.hp > 0 && !u.done && getDistance(u.x, u.y, defender.x, defender.y) === 1);
+        let totalDmg = 0;
+        
+        participants.forEach(p => {
+            let atkBonus = formations[p.form].atk;
+            if (p.inspired > 0) atkBonus *= 1.5;
+            let defFactor = isCastle ? (defender.power * 25) : (defender.power * formations[defender.form].def * 25);
+            let baseDamage = (p.power * atkBonus * 50) - defFactor;
+            baseDamage = Math.max(1000, baseDamage) * 0.28;
+            
+            let finalDmg = Math.floor(baseDamage * 1.5 * (p.hp / 20000) * rng()); 
+            let recoilDmg = isCastle ? 0 : Math.floor(baseDamage * 0.3 * (defender.hp / 20000) * rng());
+            
+            let defWounded = isCastle ? 0 : Math.floor(finalDmg * 0.5);
+            defender.hp -= finalDmg;
+            if(!isCastle) defender.wounded += defWounded;
+            totalDmg += finalDmg;
+
+            let atkWounded = Math.floor(recoilDmg * 0.5);
+            p.hp -= recoilDmg;
+            p.wounded += atkWounded;
+            p.done = true;
+
+            if (p.hp <= 0) { p.hp = 0; p.wounded = 0; }
+            if (recoilDmg > 0) showFloatingDamage(p.x, p.y, recoilDmg);
+        });
+
+        if (defender.hp <= 0) { defender.hp = 0; if(!isCastle) defender.wounded = 0; }
+        showFloatingDamage(defender.x, defender.y, totalDmg);
+        
+        if (defender.hp <= 0 && isCastle) { gameOver(attacker.faction); return; }
+        
+        updateInfoPanel(attacker.hp > 0 ? attacker : null);
+        checkGameOver();
+        return;
+    }
+
+    if (type === 'nansa') {
+        let targets = units.filter(u => u.faction !== attacker.faction && u.hp > 0 && getDistance(attacker.x, attacker.y, u.x, u.y) === 1);
+        let enemyCastleObj = attacker.faction === 'player' ? castles.enemy : castles.player;
+        let enemyCastleAdj = (enemyCastleObj.hp > 0 && getDistance(attacker.x, attacker.y, enemyCastleObj.x, enemyCastleObj.y) === 1) ? 1 : 0;
+        let cTarget = enemyCastleObj;
+        let totalDmg = 0;
+        
+        targets.forEach(t => {
+            let atkBonus = formations[attacker.form].atk;
+            if (attacker.inspired > 0) atkBonus *= 1.5;
+            let baseDamage = (attacker.power * atkBonus * 50) - (t.power * formations[t.form].def * 25);
+            baseDamage = Math.max(1000, baseDamage) * 0.28;
+            
+            let finalDmg = Math.floor(baseDamage * 0.6 * 1.5 * (attacker.hp / 20000) * rng());
+            let defWounded = Math.floor(finalDmg * 0.8);
+            
+            t.hp -= finalDmg;
+            t.wounded += defWounded;
+            if (t.hp <= 0) { t.hp = 0; t.wounded = 0; }
+            
+            totalDmg += finalDmg;
+            showFloatingDamage(t.x, t.y, finalDmg);
+        });
+
+        if (enemyCastleAdj) {
+            let atkBonus = formations[attacker.form].atk;
+            if (attacker.inspired > 0) atkBonus *= 1.5;
+            let baseDamage = (attacker.power * atkBonus * 50) - (cTarget.power * 25);
+            baseDamage = Math.max(1000, baseDamage) * 0.28;
+            let finalDmg = Math.floor(baseDamage * 0.6 * 1.5 * (attacker.hp / 20000) * rng());
+            cTarget.hp -= finalDmg;
+            if (cTarget.hp <= 0) cTarget.hp = 0;
+            showFloatingDamage(cTarget.x, cTarget.y, finalDmg);
+        }
+        
+        attacker.done = true;
+        if(cTarget.hp <= 0 && enemyCastleAdj) { gameOver(attacker.faction); return; }
+        
+        updateInfoPanel(attacker);
+        checkGameOver();
+        return;
+    }
+
+    let atkBonus = formations[attacker.form].atk;
+    let defFactor = isCastle ? (defender.power * 25) : (defender.power * formations[defender.form].def * 25);
+    if (attacker.inspired > 0) atkBonus *= 1.5;
+    
+    let baseDamage = (attacker.power * atkBonus * 50) - defFactor;
+    baseDamage = Math.max(1000, baseDamage) * 0.28;
+    
+    let finalDmg = 0, recoilDmg = 0;
+    let woundRatio = 0.5, recoilWoundRatio = 0.5;
+
+    if (type === 'normal') {
+        finalDmg = Math.floor(baseDamage * (attacker.hp / 20000) * rng());
+        recoilDmg = isCastle ? 0 : Math.floor(baseDamage * 0.3 * (defender.hp / 20000) * rng());
+    } else if (type === 'bow') {
+        finalDmg = Math.floor(baseDamage * 0.6 * (attacker.hp / 20000) * rng());
+        recoilDmg = 0; woundRatio = 0.8;
+    } else if (type === 'charge') {
+        finalDmg = Math.floor(baseDamage * 1.5 * (attacker.hp / 20000) * rng());
+        recoilDmg = isCastle ? 0 : Math.floor(baseDamage * 0.8 * (defender.hp / 20000) * rng());
+        woundRatio = 0.2; 
+    }
+
+    let defWounded = isCastle ? 0 : Math.floor(finalDmg * woundRatio);
+    defender.hp -= finalDmg;
+    if(!isCastle) defender.wounded += defWounded;
+    
+    if (defender.hp <= 0) { defender.hp = 0; if(!isCastle) defender.wounded = 0; }
+    showFloatingDamage(defender.x, defender.y, finalDmg);
+
+    let atkWounded = 0;
+    if (recoilDmg > 0) {
+        atkWounded = Math.floor(recoilDmg * recoilWoundRatio);
+        attacker.hp -= recoilDmg;
+        attacker.wounded += atkWounded;
+        if (attacker.hp <= 0) { attacker.hp = 0; attacker.wounded = 0; }
+        showFloatingDamage(attacker.x, attacker.y, recoilDmg);
+    }
+
+    attacker.done = true;
+
+    if (defender.hp <= 0) {
+        if (isCastle) { gameOver(attacker.faction); return; } 
+        else if (type === 'charge') {
+            attacker.x = defender.x;
+            attacker.y = defender.y;
+        }
+    }
+
+    updateInfoPanel(attacker.hp > 0 ? attacker : null);
+    checkGameOver();
+}
+
+function showFloatingDamage(tx, ty, damage) {
+    const overlay = document.getElementById('overlay-layer');
+    const floatEl = document.createElement('div');
+    floatEl.className = 'floating-damage';
+    floatEl.innerText = `-${damage}`;
+    floatEl.style.left = (tx * 10 + 5) + '%';
+    floatEl.style.top = (ty * 10 + 5) + '%';
+    floatEl.style.transform = 'translateX(-50%)';
+    overlay.appendChild(floatEl);
+    setTimeout(() => { if(overlay.contains(floatEl)) overlay.removeChild(floatEl); }, 2500);
+}
+
+function highlightMovableAndAttackableTiles(unit) {
+    clearHighlights();
+    let reachable = getReachableTiles(unit);
+    
+    const tiles = document.querySelectorAll('.tile');
+    tiles.forEach(tile => {
+        const tx = parseInt(tile.dataset.x);
+        const ty = parseInt(tile.dataset.y);
+        
+        let dest = reachable.find(r => r.x === tx && r.y === ty);
+        if (dest && (tx !== unit.x || ty !== unit.y)) {
+            tile.classList.add('highlight');
+        }
+        
+        const targetObj = getTargetAt(tx, ty);
+        if (targetObj && targetObj.faction === 'enemy') {
+            tile.classList.add('attackable'); 
+        }
+    });
+}
+
+function highlightAttackableOnly() {
+    clearHighlights();
+    const tiles = document.querySelectorAll('.tile');
+    tiles.forEach(tile => {
+        const tx = parseInt(tile.dataset.x);
+        const ty = parseInt(tile.dataset.y);
+        const targetObj = getTargetAt(tx, ty);
+        if (targetObj && targetObj.faction === 'enemy') {
+            tile.classList.add('attackable');
+        }
+    });
+}
+
+function clearHighlights() {
+    document.querySelectorAll('.highlight, .attackable').forEach(t => t.classList.remove('highlight', 'attackable'));
+}
+
+// 오버레이 기반 대상 정보창 업데이트 (위치 가변형)
+function updateInfoPanel(target) {
+    const infoDiv = document.getElementById('overlay-info');
+    if (!target) { infoDiv.style.display = 'none'; return; }
+    
+    let isPlayer = target.faction === 'player';
+    let titleColor = isPlayer ? '#2563eb' : '#dc2626';
+    let factionStr = isPlayer ? '아군' : '적군';
+
+    // 클릭된 타일 위치에 따라 오버레이 팝업의 위치(상/하) 스위칭
+    if (target.y > 4) {
+        infoDiv.style.top = '10px';
+        infoDiv.style.bottom = 'auto';
+    } else {
+        infoDiv.style.top = 'auto';
+        infoDiv.style.bottom = '10px';
+    }
+    
+    infoDiv.style.display = 'block';
+
+    if (target.type === 'castle') {
+        infoDiv.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:8px;">
+                <strong style="font-size:18px; color:${titleColor}">${target.name}</strong> 
+                <span style="font-size:11px; color:var(--text-muted);">(${factionStr} 성)</span>
+            </div>
+            <div class="info-stat"><span style="color:var(--text-main)">내구도</span><span style="color:var(--text-main); font-weight:bold;">${target.hp} / ${target.maxHp}</span></div>
+        `;
+        return;
+    }
+
+    let statusHTML = `<span style="color:var(--text-main)">정상</span>`;
+    if (target.confused > 0) statusHTML = `<span style="color:var(--confuse-color)">혼란 (${target.confused}턴)</span>`;
+    if (target.inspired > 0) statusHTML += ` <span style="color:var(--inspire-color)">고무 (${target.inspired}턴)</span>`;
+
+    infoDiv.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:8px;">
+            <strong style="font-size:18px; color:${titleColor}">${target.name}</strong> 
+            <span style="font-size:11px; color:var(--text-muted);">(${factionStr})</span>
+        </div>
+        <div class="info-stat"><span style="color:var(--text-main)">병력</span><span style="color:var(--text-main); font-weight:bold;">${target.hp} <span style="font-size:11px; color:var(--text-muted); font-weight:normal;">(부상: ${target.wounded})</span></span></div>
+        <div class="info-stat"><span style="color:var(--text-main)">무력/지력</span><span style="color:var(--text-main);">${target.power} / ${target.intel}</span></div>
+        <div class="info-stat"><span style="color:var(--text-main)">진형</span><span style="color:var(--text-main);">${target.form} <span style="font-size:11px; color:var(--text-muted);">(${formations[target.form].desc})</span></span></div>
+        <div class="info-stat"><span style="color:var(--text-main)">상태</span><span>${statusHTML}</span></div>
+    `;
+}
+
+// 전투 로그 기능 제거 (모바일 최적화)
+function addLog(msg) {
+    // console.log(msg.replace(/<[^>]*>?/gm, ''));
+}
+
+function processTurnStart(faction) {
+    units.forEach(u => {
+        if (u.faction === faction && u.hp > 0) {
+            u.done = false;
+            u.hasMoved = false;
+            
+            if (u.wounded > 0) {
+                let recoveryRate = 0.2; 
+                if ((u.x === castles.player.x && u.y === castles.player.y) || 
+                    (u.x === castles.enemy.x && u.y === castles.enemy.y)) {
+                    recoveryRate = 0.8; 
+                }
+                let recovered = Math.floor(u.wounded * recoveryRate);
+                if (recovered > 0) {
+                    u.hp += recovered;
+                    u.wounded -= recovered;
+                    if (u.hp > 20000) { u.wounded += (u.hp - 20000); u.hp = 20000; }
+                }
+            }
+            if (u.confused > 0) { u.done = true; u.confused--; }
+            if (u.inspired > 0) { u.inspired--; }
+        }
+    });
+}
+
+function endTurn() {
+    if (isGameOver) return;
+    cancelMenu();
+    updateInfoPanel(null);
+    
+    if (currentTurn === 'player') {
+        currentTurn = 'enemy';
+        document.getElementById('turn-indicator').innerText = '▶ 적군 턴';
+        document.getElementById('turn-indicator').style.color = '#dc2626';
+        document.getElementById('end-turn-btn').disabled = true;
+        
+        clearHighlights();
+        selectedUnit = null;
+        
+        processTurnStart('enemy');
+        setTimeout(runAI, 800);
+    } else {
+        currentTurn = 'player';
+        document.getElementById('turn-indicator').innerText = '▶ 플레이어 턴';
+        document.getElementById('turn-indicator').style.color = '#2563eb';
+        document.getElementById('end-turn-btn').disabled = false;
+        
+        processTurnStart('player');
+        renderMap();
+    }
+}
+
+function animateAIPath(unit, path, index, callback) {
+    if (index >= path.length) {
+        callback();
+        return;
+    }
+    unit.x = path[index].x;
+    unit.y = path[index].y;
+    renderMap();
+    
+    setTimeout(() => {
+        animateAIPath(unit, path, index + 1, callback);
+    }, 400); 
+}
+
+function runAI() {
+    if (isGameOver) return;
+    
+    const enemies = units.filter(u => u.faction === 'enemy' && u.hp > 0 && !u.done);
+    if (enemies.length === 0) { endTurn(); return; }
+
+    const aiUnit = enemies[0];
+    const players = units.filter(u => u.faction === 'player' && u.hp > 0);
+    
+    let potentialTargets = players.slice();
+    if (castles.player.hp > 0) potentialTargets.push(castles.player);
+
+    if (potentialTargets.length > 0) {
+        let targetToMoveX = null;
+        let targetToMoveY = null;
+        let targetIsUnit = false;
+        
+        let pCastleUnit = getUnitAt(castles.player.x, castles.player.y);
+        let eCastleUnit = getUnitAt(castles.enemy.x, castles.enemy.y);
+        
+        let minDistToEnemyCastle = 999;
+        players.forEach(p => {
+            let d = getDistance(p.x, p.y, castles.enemy.x, castles.enemy.y);
+            if (d < minDistToEnemyCastle) minDistToEnemyCastle = d;
+        });
+
+        let allyInDanger = enemies.some(e => players.filter(p => getDistance(e.x, e.y, p.x, p.y) === 1).length >= 2);
+
+        let shouldStay = false;
+        if (aiUnit.x === castles.enemy.x && aiUnit.y === castles.enemy.y) {
+            if (enemies.length === 1) shouldStay = true; 
+            else if (minDistToEnemyCastle <= 4 && !allyInDanger) shouldStay = true;
+            else if (allyInDanger) shouldStay = false;
+        }
+
+        let reachable = getReachableTiles(aiUnit);
+        let bestTile = reachable.find(r => r.x === aiUnit.x && r.y === aiUnit.y);
+
+        if (!shouldStay) {
+            if (!eCastleUnit && minDistToEnemyCastle <= 4 && castles.enemy.hp > 0) {
+                targetToMoveX = castles.enemy.x; targetToMoveY = castles.enemy.y; targetIsUnit = true; 
+            } else if (!pCastleUnit && castles.player.hp > 0) {
+                targetToMoveX = castles.player.x; targetToMoveY = castles.player.y; targetIsUnit = true; 
+            } else {
+                let closestTarget = potentialTargets[0];
+                let minDist = getDistance(aiUnit.x, aiUnit.y, closestTarget.x, closestTarget.y);
+                potentialTargets.forEach(p => {
+                    const dist = getDistance(aiUnit.x, aiUnit.y, p.x, p.y);
+                    if (dist < minDist) { closestTarget = p; minDist = dist; }
+                });
+                targetToMoveX = closestTarget.x; targetToMoveY = closestTarget.y; targetIsUnit = true;
+            }
+
+            let bestScore = -9999;
+            for (let t of reachable) {
+                let score = -getDistance(t.x, t.y, targetToMoveX, targetToMoveY) * 10;
+                if (targetIsUnit) {
+                    let d = getDistance(t.x, t.y, targetToMoveX, targetToMoveY);
+                    let bd = getBowDistance(t.x, t.y, targetToMoveX, targetToMoveY);
+                    if (d === 1) score += 50; 
+                    else if (bd <= 2) score += 30; 
+                }
+                score -= t.cost; 
+                if (score > bestScore) { bestScore = score; bestTile = t; }
+            }
+        }
+        
+        let path = bestTile ? bestTile.path : [];
+        isAnimatingAI = true;
+
+        animateAIPath(aiUnit, path, 0, () => {
+            isAnimatingAI = false;
+            let acted = false;
+            
+            if (aiUnit.intel >= 80 && Math.random() < 0.5) {
+                let validTargets = players.filter(p => p.confused === 0).sort((a, b) => b.power - a.power);
+                if (validTargets.length > 0) {
+                    let target = validTargets[0];
+                    let prob = (aiUnit.intel - (target.intel * 0.5)) / 100;
+                    prob = Math.max(0.1, Math.min(0.9, prob));
+                    
+                    if (Math.random() < prob) {
+                        target.confused = 3;
+                        showFloatingText(target.x, target.y, "혼란 성공!", "var(--confuse-color)");
+                    } else {
+                        showFloatingText(target.x, target.y, "혼란 실패", "var(--fail-color)");
+                    }
+                    acted = true;
+                    aiUnit.done = true;
+                }
+            }
+
+            if (!acted) {
+                let targetToAttack = null;
+                let canNormal = false;
+                let minDist = 999;
+                
+                potentialTargets.forEach(p => {
+                    const dist = getDistance(aiUnit.x, aiUnit.y, p.x, p.y);
+                    const bowDist = getBowDistance(aiUnit.x, aiUnit.y, p.x, p.y);
+                    if (dist === 1) {
+                        targetToAttack = p; canNormal = true; minDist = dist;
+                    } else if (!canNormal && bowDist <= 2) {
+                        if (dist < minDist) { targetToAttack = p; minDist = dist; }
+                    }
+                });
+
+                if (targetToAttack) {
+                    let adjacentAllies = units.filter(u => u.faction === aiUnit.faction && u.hp > 0 && !u.done && getDistance(u.x, u.y, targetToAttack.x, targetToAttack.y) === 1);
+                    let adjacentEnemiesToAttacker = potentialTargets.filter(u => getDistance(aiUnit.x, aiUnit.y, u.x, u.y) === 1);
+                    
+                    if (canNormal && adjacentAllies.length >= 3) executeAttack(aiUnit, targetToAttack, 'joint');
+                    else if (canNormal && adjacentEnemiesToAttacker.length >= 3) executeAttack(aiUnit, targetToAttack, 'nansa');
+                    else if (canNormal) executeAttack(aiUnit, targetToAttack, 'normal');
+                    else executeAttack(aiUnit, targetToAttack, 'bow');
+                } else {
+                    aiUnit.done = true;
+                }
+            }
+            
+            if (isGameOver) return;
+            renderMap();
+            setTimeout(() => {
+                if (units.some(u => u.faction === 'enemy' && u.hp > 0 && !u.done)) runAI();
+                else endTurn();
+            }, 600);
+        });
+    } else {
+        aiUnit.done = true;
+        if (isGameOver) return;
+        renderMap();
+        setTimeout(() => {
+            if (units.some(u => u.faction === 'enemy' && u.hp > 0 && !u.done)) runAI();
+            else endTurn();
+        }, 800);
+    }
+}
+
+renderMap();
+</script>
+</body>
+</html>
