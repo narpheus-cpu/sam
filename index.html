@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>삼국지 5 전투 시뮬레이터 (모바일 최적화)</title>
+    <title>삼국지 5 전투 시뮬레이터 (진녹색 전장 + UI 레이아웃 최적화)</title>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
     <style>
         :root {
@@ -40,7 +40,7 @@
             display: flex; 
             flex-direction: column;
             align-items: center;
-            gap: 15px; 
+            gap: 12px; 
             min-height: 100vh;
             box-sizing: border-box;
         }
@@ -50,7 +50,7 @@
             position: relative; 
             width: 100%; 
             max-width: 550px; 
-            aspect-ratio: 1 / 1; /* 가로세로비 1:1 유지 */
+            aspect-ratio: 1 / 1; 
             border-radius: 12px;
             box-shadow: 0 10px 30px rgba(0,0,0,0.15);
             background-color: var(--panel-bg);
@@ -68,9 +68,10 @@
             background-color: var(--map-grid); 
         }
 
-        #overlay-layer { 
+        #overlay-layer, #badge-layer { 
             position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; overflow: visible; 
         }
+        #badge-layer { z-index: 20; }
         
         .tile { 
             width: 100%; height: 100%; 
@@ -117,21 +118,18 @@
 
         .unit-name-badge {
             position: absolute;
-            top: -16px;
-            left: 50%;
             transform: translateX(-50%);
             background: rgba(255, 255, 255, 0.95);
             color: var(--text-main);
-            font-size: clamp(8px, 2.5vw, 11px);
+            font-size: clamp(9px, 2.5vw, 11px);
             font-weight: 900;
-            padding: 1px 4px;
+            padding: 2px 5px;
             border-radius: 4px;
             border: 1px solid #9ca3af;
             white-space: nowrap;
             pointer-events: none;
-            z-index: 20;
             text-shadow: none;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
         }
 
         /* Health Bars on Board */
@@ -161,23 +159,22 @@
         .popup-menu button.btn-cancel { background: rgba(239, 68, 68, 0.1); border-color: rgba(239, 68, 68, 0.3); color: var(--fail-color); }
         .popup-menu .menu-title { color: #d97706; font-size: 11px; margin-bottom: 2px; text-align: center; border-bottom: 1px solid var(--panel-border); padding-bottom: 4px; letter-spacing: 1px; font-weight: bold; }
 
-        /* Battlefield Overlay Info (전장 내부 유닛 정보창) */
-        #overlay-info {
+        #system-message {
             position: absolute;
             background: rgba(255, 255, 255, 0.95);
-            border: 1px solid var(--panel-border);
-            border-radius: 8px;
-            padding: 12px;
-            z-index: 60;
+            border: 2px solid var(--panel-border);
+            border-radius: 12px;
+            padding: 20px;
+            z-index: 300;
             display: none;
-            box-shadow: 0 6px 20px rgba(0,0,0,0.3);
-            pointer-events: none; /* 클릭 방해 금지 */
-            left: 10px;
-            right: 10px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            font-weight: 900;
+            width: 80%;
         }
-
-        .info-stat { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--panel-border); margin-bottom: 4px; padding-bottom: 2px; font-size: 13px; }
-        .info-stat span:last-child { font-weight: 700; }
 
         /* Modals */
         #duel-modal { 
@@ -216,7 +213,7 @@
             100% { opacity: 0; transform: translate(-50%, -25px) scale(0.9); }
         }
 
-        /* UI Bottom Panel */
+        /* UI Bottom Panel (Compact & Restructured) */
         #ui-panel { 
             width: 100%; 
             max-width: 550px; 
@@ -224,45 +221,53 @@
             flex-direction: column; 
             gap: 10px; 
         }
-        
-        .panel-box { 
-            background: var(--panel-bg); 
-            padding: 12px 15px; 
-            border: 1px solid var(--panel-border); 
-            border-radius: 12px; 
-            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+
+        .top-dashboard {
+            display: flex;
+            gap: 10px;
+            width: 100%;
         }
+
+        .dashboard-box { 
+            background: var(--panel-bg); 
+            padding: 10px 12px; 
+            border: 1px solid var(--panel-border); 
+            border-radius: 8px; 
+            box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        #scoreboard-container { flex: 1.3; }
+        #turn-container { flex: 1; align-items: center; padding: 8px; }
+
+        .score-line { display: flex; justify-content: space-between; font-size: 12px; font-weight: 900; }
+        .turn-text { font-size: 14px; font-weight: 900; margin-bottom: 6px; }
+        
+        .info-stat { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--panel-border); margin-bottom: 4px; padding-bottom: 2px; font-size: 12px; }
+        .info-stat span:last-child { font-weight: 700; }
         
         /* Buttons */
         .main-btn { 
             background: var(--player-gradient); color: #ffffff; border: none; 
-            padding: 12px 20px; cursor: pointer; font-size: 15px; border-radius: 6px; 
-            font-weight: 900; transition: transform 0.2s, box-shadow 0.2s, filter 0.2s; box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+            cursor: pointer; font-weight: 900; transition: transform 0.2s, box-shadow 0.2s, filter 0.2s; 
+            box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
             letter-spacing: 1px;
         }
         .main-btn:active:not(:disabled) { transform: translateY(1px); }
-        
-        .main-btn:disabled { 
-            background: #9ca3af;
-            box-shadow: none; 
-            cursor: not-allowed; 
-            color: #f3f4f6;
-        }
-        
+        .main-btn:disabled { background: #9ca3af; box-shadow: none; cursor: not-allowed; color: #f3f4f6; }
+        .btn-compact { padding: 8px; font-size: 13px; width: 100%; border-radius: 6px; }
         .btn-duel { background: linear-gradient(135deg, #be185d, #9d174d) !important; box-shadow: 0 4px 10px rgba(190, 24, 93, 0.3) !important; color: #ffffff !important; }
-
-        #scoreboard { background: #f9fafb; padding: 10px; border-radius: 6px; border: 1px solid var(--panel-border); }
-        .score-row { display: flex; justify-content: space-around; align-items: center; width: 100%; font-size: 13px; }
     </style>
 </head>
 <body>
 
     <div id="game-container">
         <div id="game-board"></div>
+        <div id="badge-layer"></div>
         <div id="overlay-layer"></div>
-        
-        <!-- 모바일 전장용 내부 오버레이 정보창 -->
-        <div id="overlay-info"></div>
+        <div id="system-message"></div>
         
         <div id="action-menu" class="popup-menu">
             <div class="menu-title">행동 선택</div>
@@ -306,13 +311,18 @@
         </div>
     </div>
 
+    <!-- 공간 최적화된 하단 UI 패널 -->
     <div id="ui-panel">
-        <div class="panel-box">
-            <div id="scoreboard"></div>
+        <div class="top-dashboard">
+            <div id="scoreboard-container" class="dashboard-box"></div>
+            <div id="turn-container" class="dashboard-box">
+                <span id="turn-indicator" class="turn-text" style="color: #2563eb;">배치 단계</span>
+                <button class="main-btn btn-compact" id="end-turn-btn" onclick="togglePhase()">전투 시작</button>
+            </div>
         </div>
-        <div class="panel-box" style="display: flex; justify-content: space-between; align-items: center;">
-            <span id="turn-indicator" style="font-size: 16px; font-weight: 900; color: #2563eb; flex:1;">부대 배치 단계</span>
-            <button class="main-btn" id="end-turn-btn" style="flex:1;" onclick="togglePhase()">전투 시작</button>
+        <!-- 전장 위에서 하단 패널로 이동된 대상 정보창 -->
+        <div id="info-panel" class="dashboard-box" style="min-height: 104px;">
+            <div style="width:100%; text-align:center; color:var(--text-muted); font-size:13px; margin: auto;">타일을 클릭하여<br>상세 정보를 확인하세요.</div>
         </div>
     </div>
 
@@ -387,6 +397,15 @@ let pendingCaster = null;
 
 document.addEventListener('contextmenu', event => event.preventDefault());
 
+function showSysMsg(html, duration=4000) {
+    const sysMsg = document.getElementById('system-message');
+    sysMsg.innerHTML = html;
+    sysMsg.style.display = 'block';
+    if(duration > 0) {
+        setTimeout(() => { sysMsg.style.display = 'none'; }, duration);
+    }
+}
+
 function updateScoreboard() {
     let pTotal = 0, pWounded = 0, eTotal = 0, eWounded = 0;
     units.forEach(u => {
@@ -394,12 +413,16 @@ function updateScoreboard() {
         if (u.faction === 'enemy' && u.hp > 0) { eTotal += u.hp; eWounded += u.wounded; }
     });
     
-    const scoreboard = document.getElementById('scoreboard');
+    const scoreboard = document.getElementById('scoreboard-container');
     if(scoreboard) {
         scoreboard.innerHTML = `
-            <div class="score-row">
-                <span style="color:#2563eb; font-weight:900;">🟦 아군 병력: ${pTotal} <span style="font-size:10px; color:var(--text-muted); font-weight:normal;">(부상:${pWounded})</span></span>
-                <span style="color:#dc2626; font-weight:900;">🟥 적군 병력: ${eTotal} <span style="font-size:10px; color:var(--text-muted); font-weight:normal;">(부상:${eWounded})</span></span>
+            <div class="score-line" style="color:#2563eb; margin-bottom:6px;">
+                <span>🟦 아군</span>
+                <span>${pTotal} <span style="font-size:10px; color:var(--text-muted); font-weight:normal;">(-${pWounded})</span></span>
+            </div>
+            <div class="score-line" style="color:#dc2626;">
+                <span>🟥 적군</span>
+                <span>${eTotal} <span style="font-size:10px; color:var(--text-muted); font-weight:normal;">(-${eWounded})</span></span>
             </div>
         `;
     }
@@ -407,7 +430,9 @@ function updateScoreboard() {
 
 function renderMap() {
     const board = document.getElementById('game-board');
+    const badgeLayer = document.getElementById('badge-layer');
     board.innerHTML = '';
+    badgeLayer.innerHTML = ''; 
     
     for (let y = 0; y < MAP_SIZE; y++) {
         for (let x = 0; x < MAP_SIZE; x++) {
@@ -456,24 +481,29 @@ function renderMap() {
                 let extraClass = unit.confused > 0 ? 'confused' : '';
                 unitEl.className = `unit form-${unit.form} ${unit.faction} ${unit.done ? 'done' : ''} ${extraClass}`;
                 
-                let hpPercent = (unit.hp / 20000) * 100;
+                let hpPercent = Math.max(0, (unit.hp / 20000) * 100);
                 let hpClass = unit.faction === 'enemy' ? 'enemy-hp' : '';
 
                 if(unit.form === '봉시진') {
                     unitEl.innerHTML = `
-                        <div class="unit-name-badge">${unit.name}</div>
                         <span style="margin-top:10%;">${unit.name[0]}</span>
                         <div class="hp-bar-container" style="bottom:-4px; width:70%;"><div class="hp-bar-fill ${hpClass}" style="width:${hpPercent}%"></div></div>
                     `;
                 } else {
                     unitEl.innerHTML = `
-                        <div class="unit-name-badge">${unit.name}</div>
                         <span>${unit.name[0]}</span>
                         <div class="hp-bar-container"><div class="hp-bar-fill ${hpClass}" style="width:${hpPercent}%"></div></div>
                     `;
                 }
                 
                 tile.appendChild(unitEl);
+
+                const badgeEl = document.createElement('div');
+                badgeEl.className = 'unit-name-badge';
+                badgeEl.innerText = unit.name;
+                badgeEl.style.left = (x * 10 + 5) + '%';
+                badgeEl.style.top = (y * 10 + 1) + '%';
+                badgeLayer.appendChild(badgeEl);
             }
             board.appendChild(tile);
         }
@@ -552,7 +582,7 @@ function togglePhase() {
         document.getElementById('end-turn-btn').innerText = '턴 종료';
         document.getElementById('end-turn-btn').onclick = endTurn;
         document.getElementById('end-turn-btn').disabled = false;
-        document.getElementById('turn-indicator').innerText = '▶ 플레이어 턴';
+        document.getElementById('turn-indicator').innerText = '▶ 아군 턴';
         document.getElementById('turn-indicator').style.color = '#2563eb';
         selectedUnit = null;
         renderMap();
@@ -567,6 +597,12 @@ function gameOver(winner) {
     document.getElementById('end-turn-btn').disabled = true;
     document.getElementById('turn-indicator').innerText = '전투 종료';
     document.getElementById('turn-indicator').style.color = 'var(--text-main)';
+
+    if (winner === 'player') {
+        showSysMsg(`<span style="color:#1d4ed8; font-size:20px;">🎉 미션 승리!</span><br><br><span style="font-size:14px; font-weight:normal; color:#111827;">적의 본성을 함락시켰습니다!</span>`, 0);
+    } else {
+        showSysMsg(`<span style="color:#b91c1c; font-size:20px;">💀 미션 패배!</span><br><br><span style="font-size:14px; font-weight:normal; color:#111827;">아군의 본성이 함락되었습니다...</span>`, 0);
+    }
 }
 
 function handleRightClick(e, x, y) {
@@ -648,6 +684,12 @@ function handleTileClick(x, y) {
 
     if (clickedUnit && clickedUnit.faction === 'player' && !clickedUnit.done) {
         if (clickedUnit.confused > 0) return;
+
+        if (selectedUnit && selectedUnit === clickedUnit && !selectedUnit.hasMoved) {
+            showCommandMenu(selectedUnit, x, y);
+            return;
+        }
+
         selectedUnit = clickedUnit;
         selectedUnit.hasMoved = false; 
         isTargeting = false;
@@ -679,12 +721,10 @@ function handleTileClick(x, y) {
     }
 }
 
-// 모바일 비율 (퍼센트) 포지셔닝 기능
 function positionMenu(menuElement, tx, ty) {
     let leftPercent = (tx * 10) + 5;
     let topPercent = (ty * 10) + 5;
     
-    // 모바일 해상도 화면 이탈 방지
     if (tx > 5) leftPercent -= 35; 
     else leftPercent += 5;
     
@@ -1113,30 +1153,22 @@ function clearHighlights() {
     document.querySelectorAll('.highlight, .attackable').forEach(t => t.classList.remove('highlight', 'attackable'));
 }
 
-// 오버레이 기반 대상 정보창 업데이트 (위치 가변형)
+// 하단 공간에 삽입되는 정보창 업데이트 로직 수정
 function updateInfoPanel(target) {
-    const infoDiv = document.getElementById('overlay-info');
-    if (!target) { infoDiv.style.display = 'none'; return; }
-    
+    const infoDiv = document.getElementById('info-panel');
+    if (!target) { 
+        infoDiv.innerHTML = '<div style="width:100%; text-align:center; color:var(--text-muted); font-size:13px; margin: auto;">타일을 클릭하여<br>상세 정보를 확인하세요.</div>';
+        return; 
+    }
+
     let isPlayer = target.faction === 'player';
     let titleColor = isPlayer ? '#2563eb' : '#dc2626';
     let factionStr = isPlayer ? '아군' : '적군';
 
-    // 클릭된 타일 위치에 따라 오버레이 팝업의 위치(상/하) 스위칭
-    if (target.y > 4) {
-        infoDiv.style.top = '10px';
-        infoDiv.style.bottom = 'auto';
-    } else {
-        infoDiv.style.top = 'auto';
-        infoDiv.style.bottom = '10px';
-    }
-    
-    infoDiv.style.display = 'block';
-
     if (target.type === 'castle') {
         infoDiv.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:8px;">
-                <strong style="font-size:18px; color:${titleColor}">${target.name}</strong> 
+                <strong style="font-size:16px; color:${titleColor}">${target.name}</strong> 
                 <span style="font-size:11px; color:var(--text-muted);">(${factionStr} 성)</span>
             </div>
             <div class="info-stat"><span style="color:var(--text-main)">내구도</span><span style="color:var(--text-main); font-weight:bold;">${target.hp} / ${target.maxHp}</span></div>
@@ -1150,19 +1182,21 @@ function updateInfoPanel(target) {
 
     infoDiv.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:8px;">
-            <strong style="font-size:18px; color:${titleColor}">${target.name}</strong> 
+            <strong style="font-size:16px; color:${titleColor}">${target.name}</strong> 
             <span style="font-size:11px; color:var(--text-muted);">(${factionStr})</span>
         </div>
-        <div class="info-stat"><span style="color:var(--text-main)">병력</span><span style="color:var(--text-main); font-weight:bold;">${target.hp} <span style="font-size:11px; color:var(--text-muted); font-weight:normal;">(부상: ${target.wounded})</span></span></div>
-        <div class="info-stat"><span style="color:var(--text-main)">무력/지력</span><span style="color:var(--text-main);">${target.power} / ${target.intel}</span></div>
-        <div class="info-stat"><span style="color:var(--text-main)">진형</span><span style="color:var(--text-main);">${target.form} <span style="font-size:11px; color:var(--text-muted);">(${formations[target.form].desc})</span></span></div>
-        <div class="info-stat"><span style="color:var(--text-main)">상태</span><span>${statusHTML}</span></div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div>
+                <div class="info-stat"><span style="color:var(--text-main)">병력</span><span style="color:var(--text-main); font-weight:bold;">${target.hp}</span></div>
+                <div class="info-stat"><span style="color:var(--text-main)">부상</span><span style="color:var(--text-muted); font-weight:normal;">${target.wounded}</span></div>
+            </div>
+            <div>
+                <div class="info-stat"><span style="color:var(--text-main)">무력/지력</span><span style="color:var(--text-main);">${target.power} / ${target.intel}</span></div>
+                <div class="info-stat"><span style="color:var(--text-main)">진형</span><span style="color:var(--text-main);">${target.form}</span></div>
+            </div>
+        </div>
+        <div class="info-stat" style="margin-top:4px;"><span style="color:var(--text-main)">상태</span><span>${statusHTML}</span></div>
     `;
-}
-
-// 전투 로그 기능 제거 (모바일 최적화)
-function addLog(msg) {
-    // console.log(msg.replace(/<[^>]*>?/gm, ''));
 }
 
 function processTurnStart(faction) {
@@ -1208,7 +1242,7 @@ function endTurn() {
         setTimeout(runAI, 800);
     } else {
         currentTurn = 'player';
-        document.getElementById('turn-indicator').innerText = '▶ 플레이어 턴';
+        document.getElementById('turn-indicator').innerText = '▶ 아군 턴';
         document.getElementById('turn-indicator').style.color = '#2563eb';
         document.getElementById('end-turn-btn').disabled = false;
         
